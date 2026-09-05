@@ -51,9 +51,7 @@ public final class MoLocalSocketServer: @unchecked Sendable {
     )
     private let clientSlots = DispatchSemaphore(value: 8)
     private let stateLock = NSLock()
-    private var descriptor: Int32 = -1
-    private var running = false
-    private var generation: UInt = 0
+    private var listener: DispatchSourceRead?
 
     public init(path: String, handler: @escaping Handler) {
         self.path = path
@@ -63,7 +61,7 @@ public final class MoLocalSocketServer: @unchecked Sendable {
     public func start() throws {
         stateLock.lock()
         defer { stateLock.unlock() }
-        guard !running else { return }
+        guard listener == nil else { return }
 
         let directory = URL(fileURLWithPath: path).deletingLastPathComponent()
         try FileManager.default.createDirectory(
@@ -100,29 +98,31 @@ public final class MoLocalSocketServer: @unchecked Sendable {
             )
         }
 
-        Darwin.chmod(path, S_IRUSR | S_IWUSR)
-        descriptor = serverDescriptor
-        running = true
-        generation &+= 1
-        let currentGeneration = generation
-        shouldCloseDescriptor = false
-        queue.async { [weak self] in
-            self?.acceptLoop(descriptor: serverDescriptor, generation: currentGeneration)
+        guard Darwin.fcntl(serverDescriptor, F_SETFL, O_NONBLOCK) == 0 else {
+            throw MoCompanionTransportError.unavailable(
+                "Could not configure Mo's local command service."
+            )
         }
+
+        Darwin.chmod(path, S_IRUSR | S_IWUSR)
+        let source = DispatchSource.makeReadSource(fileDescriptor: serverDescriptor, queue: queue)
+        source.setEventHandler { [weak self] in
+            self?.acceptPendingClients(descriptor: serverDescriptor)
+        }
+        // Dispatch closes the descriptor after any in-flight accept handler
+        // finishes, so stopping and restarting cannot reuse it underneath a read.
+        source.setCancelHandler { Darwin.close(serverDescriptor) }
+        listener = source
+        shouldCloseDescriptor = false
+        source.resume()
     }
 
     public func stop() {
         stateLock.lock()
-        running = false
-        generation &+= 1
-        let serverDescriptor = descriptor
-        descriptor = -1
-        stateLock.unlock()
-
-        if serverDescriptor >= 0 {
-            Darwin.shutdown(serverDescriptor, SHUT_RDWR)
-            Darwin.close(serverDescriptor)
-        }
+        defer { stateLock.unlock() }
+        guard let listener else { return }
+        self.listener = nil
+        listener.cancel()
         Darwin.unlink(path)
     }
 
@@ -130,17 +130,32 @@ public final class MoLocalSocketServer: @unchecked Sendable {
         stop()
     }
 
-    private func acceptLoop(descriptor: Int32, generation: UInt) {
-        while isRunning(descriptor: descriptor, generation: generation) {
+    private func acceptPendingClients(descriptor: Int32) {
+        // Bound each batch so a stream of clients cannot monopolize the queue.
+        // The source schedules another callback if more connections are pending.
+        for _ in 0..<16 {
+            stateLock.lock()
+            guard listener?.handle == UInt(descriptor) else {
+                stateLock.unlock()
+                return
+            }
             let client = Darwin.accept(descriptor, nil, nil)
+            let acceptError = errno
+            stateLock.unlock()
             guard client >= 0 else {
-                if errno == EINTR { continue }
-                if isRunning(descriptor: descriptor, generation: generation) { continue }
+                if acceptError == EINTR { continue }
                 return
             }
 
             guard clientSlots.wait(timeout: .now()) == .success else {
                 Darwin.close(client)
+                continue
+            }
+            // Accepted sockets inherit O_NONBLOCK on macOS. Client work runs
+            // off the listener queue and uses the existing finite I/O timeouts.
+            guard Darwin.fcntl(client, F_SETFL, 0) == 0 else {
+                Darwin.close(client)
+                clientSlots.signal()
                 continue
             }
             Self.configure(client: client)
@@ -182,12 +197,6 @@ public final class MoLocalSocketServer: @unchecked Sendable {
                 }
             }
         }
-    }
-
-    private func isRunning(descriptor: Int32, generation: UInt) -> Bool {
-        stateLock.lock()
-        defer { stateLock.unlock() }
-        return running && self.descriptor == descriptor && self.generation == generation
     }
 
     fileprivate static func configure(client: Int32) {

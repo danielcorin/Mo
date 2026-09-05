@@ -20,6 +20,8 @@ The build embeds `mo` at `Mo.app/Contents/Helpers/mo`. The CLI launches its cont
 
 The CLI is not sandboxed, but the app remains sandboxed. The command surface is deliberately limited to inspecting Mo, showing or hiding its section, opening settings, changing the same global spacing preferences exposed in the UI, and quitting the app.
 
+The listener uses a nonblocking socket and a dispatch read source, so it does not occupy a worker thread while idle. Each callback accepts a bounded batch of clients; their blocking reads and writes run on a separate queue. Cancellation closes the listener only after its current callback finishes, allowing immediate stop/start without a descriptor-reuse race. The source holds the server weakly so releasing the server also removes its socket.
+
 ## How hiding works
 
 Mo creates two `NSStatusItem` instances with unique autosave names:
@@ -36,7 +38,11 @@ This mechanism does not read or modify another process. Users define membership 
 
 ## Auto-hide behavior
 
-Timed policies schedule a one-shot main-run-loop timer whenever the hidden section is shown. The app-switch policy listens for `NSWorkspace.didActivateApplicationNotification`. Hiding or changing policies invalidates the previous timer or observer before installing a new one.
+Timed policies schedule a one-shot main-run-loop timer whenever the hidden section is shown. A tolerance of 10%, capped at one second, lets macOS coalesce timer wakeups. The app-switch policy listens for `NSWorkspace.didActivateApplicationNotification`. Hiding or changing policies invalidates the previous timer or observer before installing a new one.
+
+## Settings and shortcut recording
+
+The settings window can be resized and scrolls when its contents exceed the available height. Login-item status refreshes when Mo becomes active, including after returning from System Settings. The shortcut recorder temporarily unregisters Mo’s global shortcut, captures through its local first responder, and releases focus on completion, Escape, cancellation, or loss of focus. Stopping recording restores the configured global shortcut.
 
 ## Permissions
 

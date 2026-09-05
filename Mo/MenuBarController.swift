@@ -45,6 +45,7 @@ final class MenuBarController: NSObject, ObservableObject {
     private var dividerItem: NSStatusItem?
     private var autoHideTimer: Timer?
     private var isObservingAppSwitches = false
+    private var isRecordingHotkey = false
     private var cancellables = Set<AnyCancellable>()
     private lazy var showItemsImage = makeToggleImage(
         systemName: "chevron.left",
@@ -86,8 +87,7 @@ final class MenuBarController: NSObject, ObservableObject {
             .removeDuplicates()
             .sink { [weak self] hotkey in
                 guard let self else { return }
-                hotkeyMonitor.start(hotkey: hotkey)
-                hotkeyError = hotkeyMonitor.registrationError
+                if !isRecordingHotkey { registerHotkey(hotkey) }
                 applyState(hotkey: hotkey)
             }
             .store(in: &cancellables)
@@ -117,6 +117,7 @@ final class MenuBarController: NSObject, ObservableObject {
     func stop() {
         cancelAutoHide()
         hotkeyMonitor.stop()
+        isRecordingHotkey = false
         NotificationCenter.default.removeObserver(
             self,
             name: NSApplication.didChangeScreenParametersNotification,
@@ -146,6 +147,21 @@ final class MenuBarController: NSObject, ObservableObject {
 
     func showSettings() {
         onOpenSettings?()
+    }
+
+    func setHotkeyRecording(_ isRecording: Bool) {
+        guard isRecording != isRecordingHotkey else { return }
+        isRecordingHotkey = isRecording
+        if isRecording {
+            hotkeyMonitor.stop()
+        } else if toggleItem != nil {
+            registerHotkey(preferences.hotkey)
+        }
+    }
+
+    private func registerHotkey(_ hotkey: Hotkey) {
+        hotkeyMonitor.start(hotkey: hotkey)
+        hotkeyError = hotkeyMonitor.registrationError
     }
 
     private func seedInitialStatusItemPositions() {
@@ -273,6 +289,7 @@ final class MenuBarController: NSObject, ObservableObject {
                 userInfo: nil,
                 repeats: false
             )
+            autoHideTimer?.tolerance = min(delay * 0.1, 1)
         } else if autoHidePolicy == .appSwitch {
             NSWorkspace.shared.notificationCenter.addObserver(
                 self,

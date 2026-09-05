@@ -58,6 +58,10 @@ final class MenuBarSpacingManager: ObservableObject {
     }
 
     private func write(_ value: Int?) -> Bool {
+        let current = MenuBarSpacingPreferences.read(from: store)
+        if errorMessage == nil, current.itemSpacing == value, current.selectionPadding == value {
+            return true
+        }
         guard MenuBarSpacingPreferences.write(value, to: store) else {
             errorMessage = "Mo couldn’t update the macOS menu bar spacing."
             return false

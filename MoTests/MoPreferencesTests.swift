@@ -122,6 +122,36 @@ final class MoPreferencesTests: XCTestCase {
         XCTAssertFalse(manager.usesCustomSpacing)
         XCTAssertFalse(manager.requiresSignOut)
         XCTAssertNotNil(manager.errorMessage)
+
+        manager.setCustomSpacingEnabled(true)
+        XCTAssertEqual(store.writeCount, 2, "A failed sync must be retried even if the store cached the value")
+        XCTAssertFalse(manager.usesCustomSpacing)
+        XCTAssertNotNil(manager.errorMessage)
+    }
+
+    func testUnchangedSpacingDoesNotWriteOrRequireSignOut() {
+        let store = TestMenuBarSpacingStore(values: [
+            MenuBarSpacingManager.PreferenceKey.itemSpacing: 3,
+            MenuBarSpacingManager.PreferenceKey.selectionPadding: 3,
+        ])
+        let manager = MenuBarSpacingManager(store: store)
+
+        XCTAssertTrue(manager.setCustomSpacing(3))
+        XCTAssertEqual(store.writeCount, 0)
+        XCTAssertFalse(manager.requiresSignOut)
+    }
+
+    func testSpacingRepairsMismatchedPreferences() {
+        let store = TestMenuBarSpacingStore(values: [
+            MenuBarSpacingManager.PreferenceKey.itemSpacing: 3,
+            MenuBarSpacingManager.PreferenceKey.selectionPadding: 5,
+        ])
+        let manager = MenuBarSpacingManager(store: store)
+
+        XCTAssertTrue(manager.setCustomSpacing(3))
+        XCTAssertEqual(store.writeCount, 1)
+        XCTAssertEqual(store.values[MenuBarSpacingManager.PreferenceKey.selectionPadding], 3)
+        XCTAssertTrue(manager.requiresSignOut)
     }
 
     func testCompanionProtocolRoundTripsEveryCommand() throws {
@@ -294,6 +324,7 @@ final class MoPreferencesTests: XCTestCase {
 
 private final class TestMenuBarSpacingStore: MenuBarSpacingPreferenceStoring {
     var values: [String: Int]
+    private(set) var writeCount = 0
     private let synchronizeSucceeds: Bool
 
     init(values: [String: Int] = [:], synchronizeSucceeds: Bool = true) {
@@ -306,6 +337,7 @@ private final class TestMenuBarSpacingStore: MenuBarSpacingPreferenceStoring {
     }
 
     func setInteger(_ value: Int?, forKeys keys: [String]) -> Bool {
+        writeCount += 1
         for key in keys {
             values[key] = value
         }

@@ -99,12 +99,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 origin: .zero,
                 size: SettingsWindowLayout.contentSize
             ),
-            styleMask: [.titled, .closable, .miniaturizable],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
         window.title = "Mo Settings"
         window.contentViewController = hostingController
+        window.contentMinSize = NSSize(width: SettingsWindowLayout.width, height: 560)
         window.isReleasedWhenClosed = false
         window.isExcludedFromWindowsMenu = true
         window.center()

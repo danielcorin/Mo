@@ -4,6 +4,14 @@ All notable changes to Mo will be documented here. This project follows [Semanti
 
 ## Unreleased
 
+## 1.1.1 - 2026-09-06
+
+- Refined settings with live visibility status, menu-bar arrangement guidance, contextual help, and a resizable window.
+- Fixed shortcut recording retaining keyboard focus after completion; added cancellation, validation feedback, and temporary suspension of Mo’s global shortcut while recording.
+- Refresh login-item approval status when returning from System Settings.
+- Replaced the companion CLI’s blocking listener with an event-driven socket source, freeing its idle worker thread and fixing server retention on teardown.
+- Avoid redundant menu-bar spacing writes and allow macOS to coalesce automatic-hide timers.
+
 ## 1.1.0 - 2026-08-29
 
 - Added an optional 0–6 point menu-bar spacing control to fit more items around a display notch, with a one-click reset to the macOS default.
