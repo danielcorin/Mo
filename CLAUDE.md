@@ -1,6 +1,6 @@
 # Mo development guide
 
-Mo is a sandboxed SwiftUI/AppKit menu-bar app with an embedded, non-interactive
+Mo is a SwiftUI/AppKit menu-bar app (not sandboxed since the macOS 27 change below) with an embedded, non-interactive
 `mo` companion command.
 
 ## Project layout
@@ -29,3 +29,12 @@ CLI. Add shared request, response, and status fields in `MoCore`, execute
 mutations through the running app's existing model, update `mo help` and the
 README, and add Codable round-trip coverage. Keep stdout machine-readable when
 `--json` is passed and use stderr plus exit code 2 for usage errors.
+
+## macOS 27 hiding
+
+On macOS 27 MenuBarAgent lays out status items out of process, so the expanding divider no longer hides them.
+Mo keeps the drag-left-of-divider UX: it reads item positions over Accessibility and activates MenuBarAgent's
+private `MBAssessmentModeAssertion` allow-list (`MenuBarClientCore.framework`, the MenuBarHider technique).
+That required dropping App Sandbox (sandboxed AX reads fail with -25204) and asking for Accessibility, and Mo
+must run from /Applications. Pre-27 keeps the width method. Killing Mo drops the restriction; pointing at the
+clock lifts it so Notification Center opens.
