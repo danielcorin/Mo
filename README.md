@@ -143,8 +143,8 @@ mise exec -- scripts/publish-release.sh --publish
 ```
 
 As a Keychain-based alternative, run
-`mise exec -- scripts/publish-release.sh --setup-notary-profile MoNotary` once,
-then publish with `NOTARY_PROFILE=MoNotary`. The setup command uses `APPLE_ID`
+`mise exec -- scripts/publish-release.sh --setup-notary-profile MacAppsNotary` once,
+then publish with `NOTARY_PROFILE=MacAppsNotary`. The setup command uses `APPLE_ID`
 and `APPLE_ID_PASSWORD` when available, or prompts securely when the password
 is absent. Legacy `DEVELOPMENT_TEAM`, `DEVELOPER_IDENTITY`, and
 `NOTARY_APPLE_ID` variables remain supported.
